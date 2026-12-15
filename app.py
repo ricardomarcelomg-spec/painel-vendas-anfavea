@@ -1,0 +1,117 @@
+"""Painel de vendas ANFAVEA + conversa com os dados.
+
+Rode com:  streamlit run app.py
+"""
+import plotly.express as px
+import streamlit as st
+
+import metrics as m
+from data import carregar_dados
+from llm import ErroChat, responder
+
+st.set_page_config(page_title="Painel ANFAVEA", page_icon="🚚", layout="wide")
+
+
+@st.cache_data
+def get_df():
+    return carregar_dados()
+
+
+def fmt(n) -> str:
+    """1234567 -> '1.234.567' (padrão brasileiro)."""
+    return f"{int(n):,}".replace(",", ".")
+
+
+df = get_df()
+
+menu = st.sidebar.radio("Menu", ["📊 Painel", "💬 Conversa com os dados"])
+st.sidebar.caption(
+    "O Python calcula todos os números; a IA apenas explica o que as funções devolveram."
+)
+
+# ----------------------------------------------------------------- PAINEL
+if menu.startswith("📊"):
+    st.title("Produção de veículos — ANFAVEA")
+    grupo = st.selectbox("GRUPO", m.GRUPOS)
+
+    anual = m.vendas_anuais_por_grupo(df, grupo, metrica="producao")
+    completos = anual[anual["meses"] == 12]
+    ultimo, anterior = completos.iloc[-1], completos.iloc[-2]
+    melhor = anual.loc[anual["valor"].idxmax()]
+    var = (ultimo["valor"] / anterior["valor"] - 1) * 100
+    parcial = anual.iloc[-1]
+
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric(f"Produção {int(ultimo['ANO'])}", fmt(ultimo["valor"]), f"{var:+.1f}% vs {int(anterior['ANO'])}")
+    c2.metric("Melhor ano histórico", int(melhor["ANO"]), fmt(melhor["valor"]), delta_color="off")
+    c3.metric("Acumulado 1957–hoje", fmt(anual["valor"].sum()))
+    if parcial["meses"] < 12:
+        c4.metric(f"{int(parcial['ANO'])} (parcial, {int(parcial['meses'])} meses)", fmt(parcial["valor"]))
+    else:
+        c4.metric("Anos na base", len(anual))
+
+    st.subheader("Produção total anual")
+    anual["Situação"] = anual["meses"].map(lambda x: "Completo" if x == 12 else "Parcial")
+    fig = px.bar(
+        anual, x="ANO", y="valor", color="Situação",
+        color_discrete_map={"Completo": "#1f77b4", "Parcial": "#ff7f0e"},
+        labels={"valor": "Produção (unidades)", "ANO": "Ano"},
+    )
+    fig.update_layout(separators=",.", legend_title_text="")
+    st.plotly_chart(fig, width="stretch")
+
+    st.subheader("Produção mensal")
+    ano_min, ano_max = int(df["ANO"].min()), int(df["ANO"].max())
+    ini, fim = st.slider("Período", ano_min, ano_max, (ano_max - 9, ano_max))
+    mensal = m.vendas_mensais_por_grupo(df, grupo, "producao", ini, fim)
+    fig2 = px.line(mensal, x="DATA", y="valor", labels={"valor": "Produção (unidades)", "DATA": "Mês"})
+    fig2.update_layout(separators=",.")
+    st.plotly_chart(fig2, width="stretch")
+
+    st.caption(
+        "Meses sem divulgação (ex.: dez/2026) ficam de fora; o ano em curso aparece como parcial."
+    )
+
+# ------------------------------------------------------------------- CHAT
+else:
+    st.title("Converse com os dados")
+    st.caption(
+        "Pergunte em português, por exemplo: *Qual a porcentagem de caminhões sobre o total em 2024?* "
+        "ou *Quantos veículos foram vendidos mês a mês em 2025?*"
+    )
+    if "mensagens" not in st.session_state:
+        st.session_state.mensagens = []
+
+    for msg in st.session_state.mensagens:
+        with st.chat_message(msg["role"]):
+            st.markdown(msg["content"])
+            if msg.get("chamadas"):
+                with st.expander("Funções chamadas"):
+                    for c in msg["chamadas"]:
+                        st.code(f"{c['nome']}({c['argumentos']})", language="python")
+                        st.json(c["resultado"], expanded=False)
+
+    pergunta = st.chat_input("Pergunte sobre vendas, produção ou exportação...")
+    if pergunta:
+        st.session_state.mensagens.append({"role": "user", "content": pergunta})
+        with st.chat_message("user"):
+            st.markdown(pergunta)
+        with st.chat_message("assistant"):
+            with st.spinner("Consultando os dados..."):
+                historico = [
+                    {"role": x["role"], "content": x["content"]}
+                    for x in st.session_state.mensagens
+                ]
+                try:
+                    texto, chamadas = responder(df, historico)
+                except ErroChat as e:
+                    texto, chamadas = f"⚠️ {e}", []
+            st.markdown(texto)
+            if chamadas:
+                with st.expander("Funções chamadas"):
+                    for c in chamadas:
+                        st.code(f"{c['nome']}({c['argumentos']})", language="python")
+                        st.json(c["resultado"], expanded=False)
+        st.session_state.mensagens.append(
+            {"role": "assistant", "content": texto, "chamadas": chamadas}
+        )
