@@ -7,6 +7,7 @@ import streamlit as st
 
 import metrics as m
 from data import carregar_dados
+from charts import grafico_da_chamada
 from llm import ErroChat, responder
 
 st.set_page_config(page_title="Painel ANFAVEA", page_icon="🚚", layout="wide")
@@ -90,14 +91,22 @@ else:
     if "mensagens" not in st.session_state:
         st.session_state.mensagens = []
 
-    for msg in st.session_state.mensagens:
+    def mostrar_chamadas(chamadas, chave):
+        """Desenha um gráfico por função chamada e, abaixo, o quadro de auditoria."""
+        for j, c in enumerate(chamadas):
+            fig = grafico_da_chamada(c)
+            if fig is not None:
+                st.plotly_chart(fig, width="stretch", key=f"graf_{chave}_{j}")
+        if chamadas:
+            with st.expander("Funções chamadas"):
+                for c in chamadas:
+                    st.code(f"{c['nome']}({c['argumentos']})", language="python")
+                    st.json(c["resultado"], expanded=False)
+
+    for i, msg in enumerate(st.session_state.mensagens):
         with st.chat_message(msg["role"]):
             st.markdown(msg["content"])
-            if msg.get("chamadas"):
-                with st.expander("Funções chamadas"):
-                    for c in msg["chamadas"]:
-                        st.code(f"{c['nome']}({c['argumentos']})", language="python")
-                        st.json(c["resultado"], expanded=False)
+            mostrar_chamadas(msg.get("chamadas", []), i)
 
     pergunta = st.chat_input("Pergunte sobre vendas, produção ou exportação...")
     if pergunta:
@@ -115,11 +124,7 @@ else:
                 except ErroChat as e:
                     texto, chamadas = f"⚠️ {e}", []
             st.markdown(texto)
-            if chamadas:
-                with st.expander("Funções chamadas"):
-                    for c in chamadas:
-                        st.code(f"{c['nome']}({c['argumentos']})", language="python")
-                        st.json(c["resultado"], expanded=False)
+            mostrar_chamadas(chamadas, len(st.session_state.mensagens))
         st.session_state.mensagens.append(
             {"role": "assistant", "content": texto, "chamadas": chamadas}
         )
