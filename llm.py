@@ -6,7 +6,8 @@ import time
 from dotenv import load_dotenv
 from openai import APIConnectionError, APIStatusError, OpenAI, RateLimitError
 
-from tools import TOOLS, executar_ferramenta
+from metrics import grupos_disponiveis
+from tools import executar_ferramenta, montar_tools
 
 load_dotenv()
 
@@ -19,7 +20,7 @@ Regras:
 - Responda sempre em português do Brasil.
 - Você NÃO calcula nem lembra números: para qualquer valor, chame uma das ferramentas e use apenas o que ela devolver.
 - Se a pergunta não puder ser respondida com as ferramentas, diga isso. Nunca invente números.
-- "Vendas" significam emplacamentos. AUTOVEÍCULOS TOTAL já inclui CAMINHÕES.
+- "Vendas" significam emplacamentos. AUTOVEÍCULOS TOTAL já inclui os demais grupos; não some grupos com ele.
 - Se um ano tiver menos de 12 meses (campo 'meses'), avise que o ano está incompleto.
 - Formate números no padrão brasileiro (ponto como separador de milhar) e seja objetivo."""
 
@@ -28,20 +29,34 @@ class ErroChat(Exception):
     """Falha ao falar com o modelo (mensagem já amigável)."""
 
 
+def _config(nome: str, padrao: str = "") -> str:
+    """Lê de variável de ambiente/.env e, se não houver, dos Secrets do Streamlit
+    (usado no Streamlit Community Cloud)."""
+    valor = os.getenv(nome, "").strip()
+    if valor:
+        return valor
+    try:
+        import streamlit as st
+
+        return str(st.secrets.get(nome, padrao)).strip()
+    except Exception:  # sem streamlit ou sem secrets.toml
+        return padrao
+
+
 def criar_cliente() -> OpenAI:
-    chave = os.getenv("OPENROUTER_API_KEY", "").strip()
+    chave = _config("OPENROUTER_API_KEY")
     if not chave:
         raise ErroChat("OPENROUTER_API_KEY não encontrada. Copie .env.example para .env e preencha.")
     return OpenAI(base_url=BASE_URL, api_key=chave)
 
 
-def _chamar_modelo(cliente, modelo, mensagens):
+def _chamar_modelo(cliente, modelo, mensagens, tools):
     """Uma chamada com retentativas: o modelo gratuito falha de vez em quando."""
     ultimo = None
     for i in range(TENTATIVAS):
         try:
             resp = cliente.chat.completions.create(
-                model=modelo, messages=mensagens, tools=TOOLS, tool_choice="auto"
+                model=modelo, messages=mensagens, tools=tools, tool_choice="auto"
             )
             if resp.choices:
                 return resp.choices[0].message
@@ -69,12 +84,13 @@ def responder(df, historico: list[dict], cliente=None, modelo=None):
     Devolve (texto_final, chamadas) onde chamadas = [{"nome", "argumentos", "resultado"}].
     """
     cliente = cliente or criar_cliente()
-    modelo = modelo or os.getenv("OPENROUTER_MODEL", "openrouter/free")
+    modelo = modelo or _config("OPENROUTER_MODEL", "openrouter/free")
     mensagens = [{"role": "system", "content": SYSTEM_PROMPT}] + list(historico)
     chamadas = []
+    tools = montar_tools(grupos_disponiveis(df))
 
     for _ in range(MAX_RODADAS):
-        msg = _chamar_modelo(cliente, modelo, mensagens)
+        msg = _chamar_modelo(cliente, modelo, mensagens, tools)
         if not msg.tool_calls:
             texto = (msg.content or "").strip()
             if not texto:

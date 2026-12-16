@@ -46,13 +46,14 @@ Importante: use `streamlit run app.py`, **não** `python app.py`.
    OPENROUTER_MODEL=openrouter/free
    ```
 3. O painel funciona sem chave; só o chat precisa dela.
+   (No Streamlit Cloud, a chave vai em *Secrets*; veja a seção de publicação abaixo.)
 
 ## Os dados
 
-O CSV tem dois `GRUPO`s, de jan/1957 em diante:
+O CSV traz os `GRUPO`s de jan/1957 em diante. Os grupos são lidos **do próprio arquivo**: ao acrescentar um grupo novo no CSV, ele aparece sozinho no filtro do painel e nas ferramentas do chat, sem mexer no código.
 
-- `AUTOVEÍCULOS TOTAL` (já inclui os caminhões, então **não** some os dois grupos);
-- `CAMINHÕES`.
+- `AUTOVEÍCULOS TOTAL` é obrigatório (é a base do cálculo de porcentagem) e já inclui os demais grupos, então **não** some grupos com ele;
+- `CAMINHÕES` é o grupo do desafio; qualquer outro grupo funciona do mesmo jeito.
 
 Tratamentos feitos em `data.py`:
 
@@ -72,6 +73,7 @@ Todas recebem o `GRUPO` como parâmetro (aceita `caminhoes`, `CAMINHÕES` etc.) 
 | `vendas_anuais_por_grupo` | Total por ano de um grupo, com a contagem de meses de cada ano |
 | `vendas_mensais_por_grupo` | Série mês a mês de um grupo |
 | `percentual_caminhoes_sobre_autoveiculos` | % de CAMINHÕES sobre AUTOVEÍCULOS TOTAL, anual ou mensal |
+| `percentual_grupo_sobre_autoveiculos` | O mesmo para qualquer grupo do CSV |
 
 ## Como o chat usa ferramentas (llm.py + tools.py)
 
@@ -88,9 +90,21 @@ Erros de uma ferramenta (grupo inválido, período grande demais) voltam ao mode
 - Tem limite de uso e velocidade variável: a chamada é refeita até 3 vezes e, se falhar, o app mostra uma mensagem amigável.
 - Se trocar `OPENROUTER_MODEL`, confira no OpenRouter se o modelo **suporta chamada de ferramentas** (*tools*). Sem isso, ele responde sem consultar os dados.
 
+## Publicar no Streamlit Community Cloud (gratuito)
+
+1. Suba esta pasta para um repositório no GitHub (o `.env` já está no `.gitignore`).
+2. Em <https://share.streamlit.io>, crie um app apontando para o repositório, branch `main`, arquivo `app.py`.
+3. Em *Advanced settings → Secrets*, cole (a chave **nunca** vai no repositório):
+   ```toml
+   OPENROUTER_API_KEY = "sk-or-v1-..."
+   OPENROUTER_MODEL = "openrouter/free"
+   ```
+   O app lê esses valores de `st.secrets` automaticamente.
+
 ## Testes
 
 ```bash
+pip install pytest
 pytest -q
 ```
 

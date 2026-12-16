@@ -5,7 +5,6 @@ import pandas as pd
 
 GRUPO_TOTAL = "AUTOVEÍCULOS TOTAL"
 GRUPO_CAMINHOES = "CAMINHÕES"
-GRUPOS = [GRUPO_TOTAL, GRUPO_CAMINHOES]
 
 # nome amigável -> coluna do CSV. "vendas" = emplacamentos.
 METRICAS = {
@@ -20,14 +19,24 @@ def _norm(texto: str) -> str:
     return sem_acento.decode().strip().lower()
 
 
-def normalizar_grupo(grupo: str) -> str:
-    """Aceita 'caminhoes', 'Caminhões', 'autoveiculos'... e devolve o nome oficial."""
+def grupos_disponiveis(df) -> list[str]:
+    """Grupos presentes no CSV (AUTOVEÍCULOS TOTAL primeiro, depois alfabético)."""
+    grupos = sorted(df["GRUPO"].unique())
+    return sorted(grupos, key=lambda g: (g != GRUPO_TOTAL, g))
+
+
+def normalizar_grupo(df, grupo: str) -> str:
+    """Aceita o nome sem acento/caixa ('caminhoes', 'onibus'...) e devolve o nome
+    exatamente como está no CSV. Erra com a lista de grupos válidos."""
+    grupos = grupos_disponiveis(df)
     n = _norm(grupo)
-    if n.startswith("caminh"):
-        return GRUPO_CAMINHOES
-    if n.startswith("autoveic"):
-        return GRUPO_TOTAL
-    raise ValueError(f"Grupo inválido: {grupo!r}. Use um de {GRUPOS}.")
+    por_nome = {_norm(g): g for g in grupos}
+    if n in por_nome:
+        return por_nome[n]
+    parecidos = [g for k, g in por_nome.items() if k.startswith(n) or n.startswith(k)]
+    if len(parecidos) == 1 and n:
+        return parecidos[0]
+    raise ValueError(f"Grupo inválido: {grupo!r}. Use um de {grupos}.")
 
 
 def _coluna(metrica: str) -> str:
@@ -38,7 +47,7 @@ def _coluna(metrica: str) -> str:
 
 
 def _filtrar(df, grupo, ano_inicio=None, ano_fim=None):
-    d = df[df["GRUPO"] == normalizar_grupo(grupo)]
+    d = df[df["GRUPO"] == normalizar_grupo(df, grupo)]
     if ano_inicio is not None:
         d = d[d["ANO"] >= int(ano_inicio)]
     if ano_fim is not None:
@@ -62,23 +71,33 @@ def vendas_mensais_por_grupo(df, grupo, metrica="vendas", ano_inicio=None, ano_f
     return out.reset_index(drop=True)
 
 
-def percentual_caminhoes_sobre_autoveiculos(
-    df, periodo="anual", metrica="vendas", ano_inicio=None, ano_fim=None
+def percentual_grupo_sobre_autoveiculos(
+    df, grupo, periodo="anual", metrica="vendas", ano_inicio=None, ano_fim=None
 ):
-    """% de CAMINHÕES sobre AUTOVEÍCULOS TOTAL, por ano ou por mês.
+    """% de um GRUPO sobre AUTOVEÍCULOS TOTAL, por ano ou por mês.
 
-    Colunas: ANO (e MES se mensal), caminhoes, autoveiculos_total, percentual.
+    Colunas: ANO (e MES se mensal), grupo_valor, autoveiculos_total, percentual.
     """
     if periodo not in ("anual", "mensal"):
         raise ValueError("periodo deve ser 'anual' ou 'mensal'.")
     func = vendas_anuais_por_grupo if periodo == "anual" else vendas_mensais_por_grupo
     chaves = ["ANO"] if periodo == "anual" else ["ANO", "MES"]
 
-    cam = func(df, GRUPO_CAMINHOES, metrica, ano_inicio, ano_fim)
+    g = func(df, grupo, metrica, ano_inicio, ano_fim)
     tot = func(df, GRUPO_TOTAL, metrica, ano_inicio, ano_fim)
-    m = cam[chaves + ["valor"]].merge(
-        tot[chaves + ["valor"]], on=chaves, suffixes=("_cam", "_tot")
+    m = g[chaves + ["valor"]].merge(
+        tot[chaves + ["valor"]], on=chaves, suffixes=("_grupo", "_tot")
     )
-    m = m.rename(columns={"valor_cam": "caminhoes", "valor_tot": "autoveiculos_total"})
-    m["percentual"] = (m["caminhoes"] / m["autoveiculos_total"] * 100).round(2)
+    m = m.rename(columns={"valor_grupo": "grupo_valor", "valor_tot": "autoveiculos_total"})
+    m["percentual"] = (m["grupo_valor"] / m["autoveiculos_total"] * 100).round(2)
     return m
+
+
+def percentual_caminhoes_sobre_autoveiculos(
+    df, periodo="anual", metrica="vendas", ano_inicio=None, ano_fim=None
+):
+    """% de CAMINHÕES sobre AUTOVEÍCULOS TOTAL (caso pedido no desafio)."""
+    out = percentual_grupo_sobre_autoveiculos(
+        df, GRUPO_CAMINHOES, periodo, metrica, ano_inicio, ano_fim
+    )
+    return out.rename(columns={"grupo_valor": "caminhoes"})

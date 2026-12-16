@@ -32,19 +32,24 @@ st.sidebar.caption(
 # ----------------------------------------------------------------- PAINEL
 if menu.startswith("📊"):
     st.title("Produção de veículos — ANFAVEA")
-    grupo = st.selectbox("GRUPO", m.GRUPOS)
+    grupo = st.selectbox("GRUPO", m.grupos_disponiveis(df))
 
     anual = m.vendas_anuais_por_grupo(df, grupo, metrica="producao")
     completos = anual[anual["meses"] == 12]
-    ultimo, anterior = completos.iloc[-1], completos.iloc[-2]
     melhor = anual.loc[anual["valor"].idxmax()]
-    var = (ultimo["valor"] / anterior["valor"] - 1) * 100
     parcial = anual.iloc[-1]
 
     c1, c2, c3, c4 = st.columns(4)
-    c1.metric(f"Produção {int(ultimo['ANO'])}", fmt(ultimo["valor"]), f"{var:+.1f}% vs {int(anterior['ANO'])}")
+    if len(completos) >= 2:
+        ultimo, anterior = completos.iloc[-1], completos.iloc[-2]
+        var = (ultimo["valor"] / anterior["valor"] - 1) * 100
+        c1.metric(f"Produção {int(ultimo['ANO'])}", fmt(ultimo["valor"]), f"{var:+.1f}% vs {int(anterior['ANO'])}")
+    elif len(completos) == 1:
+        c1.metric(f"Produção {int(completos.iloc[-1]['ANO'])}", fmt(completos.iloc[-1]["valor"]))
+    else:
+        c1.metric("Produção (último ano)", "sem ano completo")
     c2.metric("Melhor ano histórico", int(melhor["ANO"]), fmt(melhor["valor"]), delta_color="off")
-    c3.metric("Acumulado 1957–hoje", fmt(anual["valor"].sum()))
+    c3.metric(f"Acumulado {int(anual['ANO'].min())}–hoje", fmt(anual["valor"].sum()))
     if parcial["meses"] < 12:
         c4.metric(f"{int(parcial['ANO'])} (parcial, {int(parcial['meses'])} meses)", fmt(parcial["valor"]))
     else:
@@ -61,8 +66,11 @@ if menu.startswith("📊"):
     st.plotly_chart(fig, width="stretch")
 
     st.subheader("Produção mensal")
-    ano_min, ano_max = int(df["ANO"].min()), int(df["ANO"].max())
-    ini, fim = st.slider("Período", ano_min, ano_max, (ano_max - 9, ano_max))
+    ano_min, ano_max = int(anual["ANO"].min()), int(anual["ANO"].max())
+    if ano_min < ano_max:
+        ini, fim = st.slider("Período", ano_min, ano_max, (max(ano_min, ano_max - 9), ano_max))
+    else:  # grupo com dados de um único ano: o seletor não se aplica
+        ini = fim = ano_min
     mensal = m.vendas_mensais_por_grupo(df, grupo, "producao", ini, fim)
     fig2 = px.line(mensal, x="DATA", y="valor", labels={"valor": "Produção (unidades)", "DATA": "Mês"})
     fig2.update_layout(separators=",.")

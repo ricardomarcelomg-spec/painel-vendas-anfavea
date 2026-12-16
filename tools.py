@@ -5,11 +5,14 @@ import metrics as m
 
 MAX_ANOS_MENSAL = 3  # limita o tamanho da resposta mensal enviada ao modelo
 
-_PROP_GRUPO = {
-    "type": "string",
-    "enum": m.GRUPOS,
-    "description": "GRUPO do CSV. AUTOVEÍCULOS TOTAL já inclui os caminhões.",
-}
+def _prop_grupo(grupos):
+    return {
+        "type": "string",
+        "enum": list(grupos),
+        "description": "GRUPO do CSV. AUTOVEÍCULOS TOTAL já inclui os demais grupos.",
+    }
+
+
 _PROP_METRICA = {
     "type": "string",
     "enum": list(m.METRICAS),
@@ -18,70 +21,96 @@ _PROP_METRICA = {
 _PROP_INICIO = {"type": "integer", "description": "Ano inicial (opcional)."}
 _PROP_FIM = {"type": "integer", "description": "Ano final (opcional)."}
 
-TOOLS = [
-    {
-        "type": "function",
-        "function": {
-            "name": "vendas_anuais_por_grupo",
-            "description": (
-                "Total anual (soma dos meses) de vendas, produção ou exportação "
-                "de um GRUPO. Use para perguntas ano a ano. O campo 'meses' indica "
-                "quantos meses o ano tem; ano com menos de 12 está incompleto."
-            ),
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "grupo": _PROP_GRUPO,
-                    "metrica": _PROP_METRICA,
-                    "ano_inicio": _PROP_INICIO,
-                    "ano_fim": _PROP_FIM,
+def montar_tools(grupos) -> list[dict]:
+    """Descrição das ferramentas; os GRUPOS vêm do CSV, então grupos novos entram sozinhos."""
+    pg = _prop_grupo(grupos)
+    return [
+        {
+            "type": "function",
+            "function": {
+                "name": "vendas_anuais_por_grupo",
+                "description": (
+                    "Total anual (soma dos meses) de vendas, produção ou exportação "
+                    "de um GRUPO. Use para perguntas ano a ano. O campo 'meses' indica "
+                    "quantos meses o ano tem; ano com menos de 12 está incompleto."
+                ),
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "grupo": pg,
+                        "metrica": _PROP_METRICA,
+                        "ano_inicio": _PROP_INICIO,
+                        "ano_fim": _PROP_FIM,
+                    },
+                    "required": ["grupo"],
                 },
-                "required": ["grupo"],
             },
         },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "vendas_mensais_por_grupo",
-            "description": (
-                "Valores mês a mês de vendas, produção ou exportação de um GRUPO. "
-                f"Use para perguntas sobre meses. Máximo de {MAX_ANOS_MENSAL} anos "
-                "por chamada."
-            ),
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "grupo": _PROP_GRUPO,
-                    "metrica": _PROP_METRICA,
-                    "ano_inicio": _PROP_INICIO,
-                    "ano_fim": _PROP_FIM,
+        {
+            "type": "function",
+            "function": {
+                "name": "vendas_mensais_por_grupo",
+                "description": (
+                    "Valores mês a mês de vendas, produção ou exportação de um GRUPO. "
+                    f"Use para perguntas sobre meses. Máximo de {MAX_ANOS_MENSAL} anos "
+                    "por chamada."
+                ),
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "grupo": pg,
+                        "metrica": _PROP_METRICA,
+                        "ano_inicio": _PROP_INICIO,
+                        "ano_fim": _PROP_FIM,
+                    },
+                    "required": ["grupo", "ano_inicio"],
                 },
-                "required": ["grupo", "ano_inicio"],
             },
         },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "percentual_caminhoes_sobre_autoveiculos",
-            "description": (
-                "Porcentagem do GRUPO CAMINHÕES sobre AUTOVEÍCULOS TOTAL, por ano "
-                "ou por mês. Devolve caminhões, total e o percentual já calculado."
-            ),
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "periodo": {"type": "string", "enum": ["anual", "mensal"]},
-                    "metrica": _PROP_METRICA,
-                    "ano_inicio": _PROP_INICIO,
-                    "ano_fim": _PROP_FIM,
+        {
+            "type": "function",
+            "function": {
+                "name": "percentual_caminhoes_sobre_autoveiculos",
+                "description": (
+                    "Porcentagem do GRUPO CAMINHÕES sobre AUTOVEÍCULOS TOTAL, por ano "
+                    "ou por mês. Devolve caminhões, total e o percentual já calculado."
+                ),
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "periodo": {"type": "string", "enum": ["anual", "mensal"]},
+                        "metrica": _PROP_METRICA,
+                        "ano_inicio": _PROP_INICIO,
+                        "ano_fim": _PROP_FIM,
+                    },
+                    "required": ["periodo"],
                 },
-                "required": ["periodo"],
             },
         },
-    },
-]
+    
+        {
+            "type": "function",
+            "function": {
+                "name": "percentual_grupo_sobre_autoveiculos",
+                "description": (
+                    "Porcentagem de QUALQUER GRUPO sobre AUTOVEÍCULOS TOTAL, por ano "
+                    "ou por mês. Para caminhões também serve; devolve o valor do grupo, "
+                    "o total e o percentual já calculado."
+                ),
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "grupo": pg,
+                        "periodo": {"type": "string", "enum": ["anual", "mensal"]},
+                        "metrica": _PROP_METRICA,
+                        "ano_inicio": _PROP_INICIO,
+                        "ano_fim": _PROP_FIM,
+                    },
+                    "required": ["grupo", "periodo"],
+                },
+            },
+        },
+    ]
 
 
 def _registros(df) -> list[dict]:
@@ -109,6 +138,10 @@ def executar_ferramenta(df, nome: str, argumentos: str | dict | None) -> dict:
         elif nome == "vendas_mensais_por_grupo":
             _checar_janela_mensal(args)
             res = m.vendas_mensais_por_grupo(df, **args)
+        elif nome == "percentual_grupo_sobre_autoveiculos":
+            if args.get("periodo") == "mensal":
+                _checar_janela_mensal(args)
+            res = m.percentual_grupo_sobre_autoveiculos(df, **args)
         elif nome == "percentual_caminhoes_sobre_autoveiculos":
             if args.get("periodo") == "mensal":
                 _checar_janela_mensal(args)

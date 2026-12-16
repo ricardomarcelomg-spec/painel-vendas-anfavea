@@ -14,7 +14,7 @@ df = carregar_dados()
 def test_dados_limpos():
     assert df["DATA"].min().year == 1957
     assert df["DATA"].max().strftime("%Y-%m") == "2026-11"  # dez/2026 zerado foi descartado
-    assert set(df["GRUPO"]) == set(m.GRUPOS)
+    assert set(df["GRUPO"]) == set(m.grupos_disponiveis(df))
 
 
 def test_anual_vendas_total_2025():
@@ -92,3 +92,40 @@ def test_resposta_vazia_vira_erro_amigavel():
     cli.chat = NS(completions=NS(create=cli.create))
     with pytest.raises(ErroChat):
         responder(df, [{"role": "user", "content": "oi"}], cli, "x")
+
+
+# ------------------------------------------------------------ grupos novos no CSV
+import pandas as pd
+from tools import montar_tools
+
+
+def _df_com_grupo_novo():
+    """Simula o CSV com um 3º grupo (ÔNIBUS) começando em 2020."""
+    base = carregar_dados()
+    cam = base[(base["GRUPO"] == "CAMINHÕES") & (base["ANO"] >= 2020)].copy()
+    cam["GRUPO"] = "ÔNIBUS"
+    return pd.concat([base, cam], ignore_index=True)
+
+
+def test_grupo_novo_aparece_e_calcula():
+    d = _df_com_grupo_novo()
+    assert m.grupos_disponiveis(d) == ["AUTOVEÍCULOS TOTAL", "CAMINHÕES", "ÔNIBUS"]
+    a = m.vendas_anuais_por_grupo(d, "onibus", "producao", 2025, 2025)  # sem acento/caixa
+    assert a.iloc[0]["valor"] == 124_116
+    p = m.percentual_grupo_sobre_autoveiculos(d, "ÔNIBUS", "anual", "vendas", 2025, 2025)
+    assert p.iloc[0]["percentual"] == 4.22
+
+
+def test_ferramentas_listam_grupos_novos():
+    d = _df_com_grupo_novo()
+    tools = montar_tools(m.grupos_disponiveis(d))
+    enum = tools[0]["function"]["parameters"]["properties"]["grupo"]["enum"]
+    assert "ÔNIBUS" in enum
+    assert "percentual_grupo_sobre_autoveiculos" in [x["function"]["name"] for x in tools]
+    r = executar_ferramenta(d, "vendas_anuais_por_grupo", '{"grupo": "ÔNIBUS", "ano_inicio": 2025, "ano_fim": 2025}')
+    assert r["resultado"][0]["valor"] == 113_479
+
+
+def test_grupo_inexistente_lista_os_validos():
+    r = executar_ferramenta(df, "vendas_anuais_por_grupo", '{"grupo": "MOTOS"}')
+    assert "CAMINHÕES" in r["erro"]
