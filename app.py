@@ -8,6 +8,7 @@ import streamlit as st
 import metrics as m
 from data import carregar_dados
 from charts import grafico_da_chamada
+from grafico_onibus import figura_onibus
 from llm import ErroChat, responder
 
 st.set_page_config(page_title="Painel ANFAVEA", page_icon="🚚", layout="wide")
@@ -76,6 +77,13 @@ if menu.startswith("📊"):
     fig2 = px.line(mensal, x="DATA", y="valor", labels={"valor": "Produção (unidades)", "DATA": "Mês"})
     fig2.update_layout(separators=",.")
     st.plotly_chart(fig2, width="stretch")
+
+    st.subheader("Produção de Ônibus – últimos 5 anos")
+    fig_onibus = figura_onibus(df)
+    if fig_onibus is not None:
+        st.pyplot(fig_onibus)
+    else:
+        st.info("Não há grupo de ônibus no CSV (procurei um GRUPO com 'ÔNIBUS' no nome).")
 
     st.caption(
         "Meses sem divulgação (ex.: dez/2026) ficam de fora; o ano em curso aparece como parcial."
