@@ -1,3 +1,5 @@
+https://painel-vendas-anfavea-oudsya2lwe5nycwqkynnfb.streamlit.app/
+
 # Painel de Vendas ANFAVEA + Conversa com os Dados
 
 Aplicação em Python (Streamlit) com dois menus:
