@@ -39,7 +39,7 @@ def mostrar_tempo_de_historia(dados):
         margin-top: 0px;
         margin-bottom: 15px;
     ">
-        Este relatório conta com {total_anos} anos de História do setor Automotivo.
+        Este relatório conta com {total_anos} anos de História do setor Automotivo, iniciando a produção no Ano de anos.min(). 
     </p>
     """,
     unsafe_allow_html=True
