@@ -12,7 +12,7 @@ from grafico_emplacamentos import figura_emplacamentos
 from grafico_onibus import figura_onibus
 from llm import ErroChat, responder
 
-st.set_page_config(page_title="Painel ANFAVEA", page_icon="🚚", layout="wide")
+st.set_page_config(page_title="Painel ANFAVEA", page_icon="??", layout="wide")
 
 
 @st.cache_data
@@ -27,13 +27,13 @@ def fmt(n) -> str:
 
 df = get_df()
 
-menu = st.sidebar.radio("Menu", ["📊 Painel", "💬 Conversa com os dados"])
+menu = st.sidebar.radio("Menu", ["?? Painel", "?? Conversa com os dados"])
 st.sidebar.caption(
     "O Python calcula todos os números; a IA apenas explica o que as funções devolveram."
 )
 
 # ----------------------------------------------------------------- PAINEL
-if menu.startswith("📊"):
+if menu.startswith("??"):
     st.title("Produção de veículos — ANFAVEA")
     grupo = st.selectbox("GRUPO", m.grupos_disponiveis(df))
 
@@ -53,13 +53,13 @@ if menu.startswith("📊"):
         c1.metric("Produção (último ano)", "sem ano completo")
     c2.metric("Melhor ano histórico", int(melhor["ANO"]), fmt(melhor["valor"]), delta_color="off")
     c3.metric(f"Acumulado {int(anual['ANO'].min())}–hoje", fmt(anual["valor"].sum()))
-    if parcial["meses"] < 12:
+    if parcial["meses"] <= 12:
         c4.metric(f"{int(parcial['ANO'])} (parcial, {int(parcial['meses'])} meses)", fmt(parcial["valor"]))
     else:
         c4.metric("Anos na base", len(anual))
 
     st.subheader("Produção total anual")
-    anual["Situação"] = anual["meses"].map(lambda x: "Completo" if x == 12 else "Parcial")
+    anual["Situação"] = anual["meses"].map(lambda x: "Completo" if x <= 12 else "Parcial")
     fig = px.bar(
         anual, x="ANO", y="valor", color="Situação",
         color_discrete_map={"Completo": "#1f77b4", "Parcial": "#ff7f0e"},
@@ -141,7 +141,7 @@ else:
                 try:
                     texto, chamadas = responder(df, historico)
                 except ErroChat as e:
-                    texto, chamadas = f"⚠️ {e}", []
+                    texto, chamadas = f"?? {e}", []
             st.markdown(texto)
             mostrar_chamadas(chamadas, len(st.session_state.mensagens))
         st.session_state.mensagens.append(
