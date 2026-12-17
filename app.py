@@ -30,6 +30,7 @@ def mostrar_tempo_de_historia(dados):
     anos = dados["ANO"].dropna().astype(int)
     if not anos.empty:
         total_anos = anos.max() - anos.min()
+        ano_incial = anos.min()
         st.markdown(
     f"""
     <p style="
@@ -39,7 +40,7 @@ def mostrar_tempo_de_historia(dados):
         margin-top: 0px;
         margin-bottom: 15px;
     ">
-        Este relatório conta com {total_anos} anos de História do setor Automotivo, iniciando a produção no Ano de anos.min(). 
+        Este relatório conta com {total_anos} anos de História do setor Automotivo, iniciando a produção no Ano de {ano_incial}
     </p>
     """,
     unsafe_allow_html=True
