@@ -25,6 +25,16 @@ def fmt(n) -> str:
     return f"{int(n):,}".replace(",", ".")
 
 
+def mostrar_tempo_de_historia(dados):
+    """Exibe quantos anos de histórico estão representados na base de dados."""
+    anos = dados["ANO"].dropna().astype(int)
+    if not anos.empty:
+        total_anos = anos.max() - anos.min() + 1
+        st.caption(
+            f"Este relatório conta com {total_anos} anos de História do setor Automotivo."
+        )
+
+
 df = get_df()
 
 menu = st.sidebar.radio("Menu", ["📊 Painel", "💬 Conversa com os dados"])
@@ -35,6 +45,7 @@ st.sidebar.caption(
 # ----------------------------------------------------------------- PAINEL
 if menu.startswith("📊"):
     st.title("Produção de veículos — ANFAVEA")
+    mostrar_tempo_de_historia(df)
     grupo = st.selectbox("GRUPO", m.grupos_disponiveis(df))
 
     anual = m.vendas_anuais_por_grupo(df, grupo, metrica="producao")
