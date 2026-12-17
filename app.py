@@ -8,6 +8,7 @@ import streamlit as st
 import metrics as m
 from data import carregar_dados
 from charts import grafico_da_chamada
+from grafico_emplacamentos import figura_emplacamentos
 from grafico_onibus import figura_onibus
 from llm import ErroChat, responder
 
@@ -77,6 +78,16 @@ if menu.startswith("📊"):
     fig2 = px.line(mensal, x="DATA", y="valor", labels={"valor": "Produção (unidades)", "DATA": "Mês"})
     fig2.update_layout(separators=",.")
     st.plotly_chart(fig2, width="stretch")
+
+    st.subheader("Emplacamentos: Nacionais x Importados")
+    fig_emplacamentos = figura_emplacamentos(df, grupo)
+    if fig_emplacamentos is not None:
+        st.pyplot(fig_emplacamentos)
+        st.caption(
+            f"Grupo: {grupo}. Somente anos com os 12 meses divulgados entram no comparativo."
+        )
+    else:
+        st.info(f"Não há anos completos de emplacamentos para o grupo {grupo}.")
 
     st.subheader("Produção de Ônibus – últimos 5 anos")
     fig_onibus = figura_onibus(df)
