@@ -44,7 +44,7 @@ def mostrar_tempo_de_historia(dados):
     """,
     unsafe_allow_html=True
 )
-        )
+        
 
 
 df = get_df()
