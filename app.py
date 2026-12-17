@@ -29,9 +29,21 @@ def mostrar_tempo_de_historia(dados):
     """Exibe quantos anos de histórico estão representados na base de dados."""
     anos = dados["ANO"].dropna().astype(int)
     if not anos.empty:
-        total_anos = anos.max() - anos.min() + 1
-        st.caption(
-            f"Este relatório conta com {total_anos} anos de História do setor Automotivo."
+        total_anos = anos.max() - anos.min()
+        st.markdown(
+    f"""
+    <p style="
+        font-size: 22px;
+        color: red;
+        font-weight: bold;
+        margin-top: 0px;
+        margin-bottom: 15px;
+    ">
+        Este relatório conta com {total_anos} anos de História do setor Automotivo.
+    </p>
+    """,
+    unsafe_allow_html=True
+)
         )
 
 
